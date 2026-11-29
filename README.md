@@ -7,6 +7,7 @@ Run `python3 -m http.server 8000` from the repository root and open `http://loca
 - Drag anywhere on the playfield or use Arrow keys / A D to steer. The runner jumps automatically.
 - Glitch Cookie reveals temporary bonus stars. Green Cloud launches the runner through a smoke trail. Espresso Shot rewards three marked landings.
 - The Magnet pulls in nearby coins and stars for six seconds. The Bubble Shield absorbs one drone hit.
+- Achievements are saved in the current browser. Open the gallery from the start or results screen.
 - You can share a score link or save a PNG score card from the results screen.
 
 The supplied Strain Fellows logo appears on the start screen, the in-game lounge sign, the score card and the browser tab.

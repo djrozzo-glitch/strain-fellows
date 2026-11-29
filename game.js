@@ -100,6 +100,7 @@ let routeStep, nextLoungeDrop, loungeDrop, perks;
 
 function reset() {
  camera=0; peak=0; points=0; time=0; pointer=null; keys.clear();
+ runFeedback.reset();
  platforms=[{x:200,y:0,w:140,type:'normal',base:200}];
  items=[]; particles=[]; drones=[];
  nextPatrolY=firstPatrols[0]; patrolCount=0; wrapEntryY=null; wrapStep=0;
@@ -224,6 +225,7 @@ function updatePatrols() {
    burst(p.x,p.y+33,pickupColors.shield,12,true);
    ripple(p.x,p.y+33,pickupColors.shield,43);
    gameAudio.play('shield-block');
+   if(!runFeedback.award('nice-try'))runFeedback.quip('Return to sender.',time);
    continue;
   }
   perks.shieldFlashUntil=0;
@@ -237,6 +239,7 @@ function updatePatrols() {
   burst(p.x,p.y+29,'#ffad91',10,true);
   ripple(p.x,p.y+29,'#ffd2a7',31);
   gameAudio.play('hit');
+  runFeedback.quip('You can still stick the landing.',time);
  }
 }
 
@@ -244,6 +247,7 @@ function start() {
  const resuming=state==='pause';
  if(!resuming)reset();
  state='play';
+ runFeedback.showRun();
  $('overlay').hidden=true;
  $('hint').style.opacity=peak>20?'0':'1';
  last=performance.now();
@@ -253,6 +257,7 @@ function start() {
 function overlay(mode) {
  if(mode==='pause')gameAudio.play('pause');
  state=mode; pointer=null; keys.clear();
+ runFeedback.overlay(mode);
  $('overlay').hidden=false;
  $('overlay').dataset.mode=mode;
  $('hero').src='assets/hero/'+(mode==='over'?'fall':'idle')+'/00.png';
@@ -267,6 +272,7 @@ function overlay(mode) {
 function finish() {
  const record=peak>best;
  if(record){
+  if(best>0)runFeedback.award('personal-best');
   best=peak;
   try{localStorage.setItem('higher-best',best)}catch{}
   $('best').textContent=best+' m';
@@ -355,7 +361,7 @@ $('sound').onclick=$('menu-sound').onclick=()=>{
 updateSoundButtons();
 $('share').onclick=shareScore;
 $('save').onclick=saveScoreCard;
-window.addEventListener('keydown',e=>{if(e.key===' '&&e.target instanceof HTMLButtonElement)return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','a','d','A','D'].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());if(e.key==='Escape'){if(state==='play')overlay('pause');else if(state==='pause')start()}if(e.key===' '&&state!=='play')start()});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();pointer=null;if(state==='play')overlay('pause')});document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')overlay('pause')});
+window.addEventListener('keydown',e=>{if($('achievements-dialog').open)return;if(e.key===' '&&e.target instanceof HTMLButtonElement)return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','a','d','A','D'].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());if(e.key==='Escape'){if(state==='play')overlay('pause');else if(state==='pause')start()}if(e.key===' '&&state!=='play')start()});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();pointer=null;if(state==='play')overlay('pause')});document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')overlay('pause')});
 function px(e){return (e.clientX-canvas.getBoundingClientRect().left)*W/canvas.getBoundingClientRect().width}canvas.addEventListener('pointerdown',e=>{if(state==='play'){canvas.setPointerCapture(e.pointerId);pointer={id:e.pointerId,x:px(e),target:player.x}}});canvas.addEventListener('pointermove',e=>{if(pointer?.id===e.pointerId){const x=px(e);pointer.target+=x-pointer.x;pointer.x=x}});for(const n of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(n,e=>{if(pointer?.id===e.pointerId)pointer=null});
 function burst(x,y,color,count,twinkle=false) {
  const reduced=reduceMotion.matches;
@@ -372,6 +378,10 @@ function burst(x,y,color,count,twinkle=false) {
 function ripple(x,y,color,radius) {
  if(!reduceMotion.matches)particles.push({x,y,vx:0,vy:0,gravity:0,life:.29,duration:.29,color,ripple:radius});
 }
+function atWrapRoute() {
+ return wrapEntryY!==null&&player.y>wrapEntryY-70&&player.y<wrapEntryY+113;
+}
+
 function refreshPerks() {
  const labels=[];
  if(time<perks.glitchUntil)labels.push('GLITCH · BONUS STARS');
@@ -381,7 +391,7 @@ function refreshPerks() {
  if(perks.shield)labels.push('SHIELD READY');
  if(time<perks.shieldFlashUntil)labels.push('HIT BLOCKED');
  else if(time<player.hitUntil-.42)labels.push('PATROL HIT');
- if(wrapEntryY!==null&&player.y>wrapEntryY-70&&player.y<wrapEntryY+113){
+ if(atWrapRoute()){
   labels.push('CROSS THE EDGE FOR STARS');
  }
  const text=labels.join('  /  ');
@@ -421,6 +431,7 @@ function collect(item) {
  item.dead=true;
  const {x,y,type}=item;
  points+=type==='star'?50:10;
+ if(type==='star'&&item.pulled)runFeedback.award('star-attraction');
  const color=pickupColors[type]??({star:'#b4ddff',coin:'#ffda8b',spring:'#a7efff',rocket:'#7cb5ff'})[type];
  if(type==='spring'||type==='rocket'){
   player.vy=type==='rocket'?1100:900;
@@ -428,6 +439,7 @@ function collect(item) {
  }
  if(type==='cookie'){
   perks.glitchUntil=time+5.5;
+  runFeedback.quip('That cookie had a plot twist.',time);
   const nextPads=platforms.filter(q=>!q.dead&&q.y>y-20).slice(0,4);
   for(const pad of nextPads){
    items.push({x:Math.max(22,Math.min(W-22,pad.x+35)),y:pad.y+49,type:'star',glitch:true});
@@ -439,6 +451,7 @@ function collect(item) {
   perks.smokeUntil=time+1.45;
   perks.nextPuff=time;
   perks.smokeTarget=null;
+  runFeedback.quip('Express elevator. Hold on.',time);
  }
  if(type==='magnet')perks.magnetUntil=time+magnetDuration;
  if(type==='shield')perks.shield=true;
@@ -467,6 +480,7 @@ function land(q) {
    p.vy=Math.max(p.vy,765);
    cue='combo-'+(4-perks.espresso);
    perks.espresso--;
+   if(!perks.espresso&&!runFeedback.award('coffee-break'))runFeedback.quip('That was a triple shot.',time);
    if(perks.espresso)selectEspressoTarget(q.y);
    burst(p.x,p.y,pickupColors.espresso,7,true);
    ripple(p.x,p.y,pickupColors.espresso,32);
@@ -506,7 +520,11 @@ function update(dt) {
   target=Math.max(-340,Math.min(340,diff*14));
  }
  p.vx+=(target-p.vx)*Math.min(1,dt*15);
+ const oldX=p.x;
  p.x=(p.x+p.vx*dt+W)%W;
+ if(Math.abs(oldX-p.x)>W/2&&atWrapRoute()){
+  if(!runFeedback.award('edge-case'))runFeedback.quip('Wrong way? Nice shortcut.',time);
+ }
  if(pointer)pointer.target=((pointer.target%W)+W)%W;
  const previousY=p.y;
  p.vy-=1500*dt;
@@ -556,6 +574,7 @@ function update(dt) {
   gameAudio.play('zone');
  }
  refreshPerks();
+ runFeedback.update(time,peak);
  if(peak>20)$('hint').style.opacity='0';
  if(p.y<camera-100)finish();
 }
@@ -1046,7 +1065,7 @@ function draw() {
   const y=sy(item.y);
   if(y>-45&&y<H+45)drawPickup(item,y);
  }
- if(wrapEntryY!==null&&player.y>wrapEntryY-70&&player.y<wrapEntryY+113){
+ if(atWrapRoute()){
   drawWrapGuide(sy(wrapEntryY+87));
  }
  for(const drone of drones){

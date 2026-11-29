@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.11
+
+- Added contextual run callouts and eight local achievements.
+- Added an achievement gallery and a summary of unlocks on the results screen.
+
 ## 0.2.10
 
 - Added a six-second Magnet that pulls coins and stars across the screen seam.

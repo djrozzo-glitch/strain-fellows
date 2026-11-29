@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#071326">
   <title>Higher &amp; Higher — Strain Fellows</title>
   <link rel="icon" type="image/png" href="assets/brand/strain-fellows.png">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <main id="game">
@@ -20,6 +20,7 @@
     </header>
     <div id="zone"></div>
     <div id="power" aria-live="polite" hidden></div>
+    <div id="run-notice" role="status" aria-atomic="true" hidden></div>
     <section id="overlay">
       <div class="panel">
         <img id="brand" src="assets/brand/strain-fellows.png" width="266" height="170" alt="Strain Fellows">
@@ -27,6 +28,7 @@
         <img id="hero" src="assets/hero/idle/00.png" alt="Cyberpunk runner">
         <p id="message">How high can you go?</p>
         <p id="result-zone"></p>
+        <p id="run-achievements"></p>
         <button id="start">START RUN</button>
         <div class="score-actions">
           <button id="share" hidden>SHARE SCORE</button>
@@ -39,12 +41,23 @@
           <div><img src="assets/collectibles/lounge/espresso.webp" alt=""><span>Espresso Shot</span></div>
         </div>
         <p class="hint">Drag to move · Arrow keys / A D</p>
-        <button id="menu-sound" aria-label="Sound">Sound on</button>
+        <div class="menu-tools">
+          <button id="menu-sound" aria-label="Sound">Sound on</button>
+          <button id="achievements-open">Achievements</button>
+        </div>
       </div>
     </section>
     <footer id="hint">DRAG ANYWHERE TO MOVE</footer>
   </main>
-  <script src="audio.js?v=3"></script>
-  <script src="game.js?v=12"></script>
+  <dialog id="achievements-dialog" aria-labelledby="achievements-title">
+    <div class="achievement-heading">
+      <h2 id="achievements-title">Achievements</h2>
+      <button id="achievements-close" autofocus>Close</button>
+    </div>
+    <ul id="achievement-list"></ul>
+  </dialog>
+  <script src="audio.js?v=4"></script>
+  <script src="achievements.js?v=1"></script>
+  <script src="game.js?v=13"></script>
 </body>
 </html>
