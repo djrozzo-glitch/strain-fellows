@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.12
+
+- Load the lounge and menu art first. Load animation frames and upper-zone scenery as they come into use.
+- Use the current game address on share links and score cards.
+
 ## 0.2.11
 
 - Added contextual run callouts and eight local achievements.

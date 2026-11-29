@@ -2,35 +2,25 @@
 const $=id=>document.getElementById(id), canvas=$('field'), ctx=canvas.getContext('2d');
 const W=400; let H=720, scale=1, state='menu', best=0, last=0, camera=0, peak=0, points=0, platforms=[], items=[], particles=[], player, nextY, lastX, time=0, pointer=null, keys=new Set();
 try{best=Number(localStorage.getItem('higher-best'))||0}catch{} $('best').textContent=best+' m';
-const images={}, groups={};
+const images={}, groups={}, assetPaths={};
+const gameUrl=new URL('./',document.currentScript?.src||document.baseURI);
 const paths = [
  "assets/collectibles/lounge/cookie.webp",
  "assets/collectibles/lounge/green-cloud-bud.webp",
  "assets/collectibles/lounge/espresso.webp",
  "assets/hero/idle/00.png",
- "assets/hero/idle/01.png",
- "assets/hero/idle/02.png",
- "assets/hero/idle/03.png",
- "assets/hero/idle/04.png",
- "assets/hero/idle/05.png",
- "assets/hero/idle/06.png",
- "assets/hero/idle/07.png",
  "assets/hero/jump/00.png",
  "assets/hero/jump/01.png",
  "assets/hero/jump/02.png",
  "assets/hero/jump/03.png",
  "assets/hero/jump/04.png",
  "assets/hero/jump/05.png",
- "assets/hero/jump/06.png",
- "assets/hero/jump/07.png",
  "assets/hero/fall/00.png",
  "assets/hero/fall/01.png",
  "assets/hero/fall/02.png",
  "assets/hero/fall/03.png",
  "assets/hero/fall/04.png",
  "assets/hero/fall/05.png",
- "assets/hero/fall/06.png",
- "assets/hero/fall/07.png",
  "assets/hero/boost/00.png",
  "assets/hero/boost/01.png",
  "assets/hero/boost/02.png",
@@ -85,8 +75,31 @@ const paths = [
  "assets/environment/composed/street.webp",
  "assets/environment/composed/twilight.webp",
 ];
-for(const path of paths){const key=path.replace(/^assets\//,'').replace(/\.(png|webp)$/,'');const i=new Image();i.src=path;images[key]=i;const group=key.replace(/\/\d+$/,'');(groups[group] ||= []).push(i);}
-function sprite(group,frame=0){const a=groups[group]||[];return a[frame%a.length]||a[0]}
+for(const path of paths){
+ const key=path.replace(/^assets\//,'').replace(/\.(png|webp)$/,'');
+ assetPaths[key]=path;
+ const group=key.replace(/\/\d+$/,'');
+ (groups[group] ||= []).push(key);
+}
+function asset(key){
+ if(!assetPaths[key])return;
+ if(!images[key]){
+  const image=new Image();
+  image.src=assetPaths[key];
+  images[key]=image;
+ }
+ return images[key];
+}
+function warm(group){
+ for(const key of groups[group]||[])asset(key);
+}
+function sprite(group,frame=0){
+ const names=groups[group];
+ if(!names?.length)return;
+ const first=asset(names[0]);
+ const selected=asset(names[frame%names.length]);
+ return ready(selected)?selected:first;
+}
 function ready(i){return i&&i.complete&&i.naturalWidth>0}
 function paint(i,x,y,w,h){if(ready(i))ctx.drawImage(i,x,y,w,h)}
 function resize(){const r=canvas.getBoundingClientRect(); H=W*r.height/r.width;const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);scale=canvas.width/W;ctx.setTransform(scale,0,0,scale,0,0)}
@@ -245,7 +258,10 @@ function updatePatrols() {
 
 function start() {
  const resuming=state==='pause';
- if(!resuming)reset();
+ if(!resuming){
+  reset();
+  for(const group of ['hero/jump','hero/fall','platforms/normal','collectibles/coin'])warm(group);
+ }
  state='play';
  runFeedback.showRun();
  $('overlay').hidden=true;
@@ -258,6 +274,7 @@ function overlay(mode) {
  if(mode==='pause')gameAudio.play('pause');
  state=mode; pointer=null; keys.clear();
  runFeedback.overlay(mode);
+ if(mode==='over')asset('environment/composed/roofs');
  $('overlay').hidden=false;
  $('overlay').dataset.mode=mode;
  $('hero').src='assets/hero/'+(mode==='over'?'fall':'idle')+'/00.png';
@@ -288,13 +305,13 @@ function scoreCard() {
  const sky=c.createLinearGradient(0,0,580,800);
  sky.addColorStop(0,'#08152e'); sky.addColorStop(1,'#2a1149');
  c.fillStyle=sky; c.fillRect(0,0,600,800);
- const skyline=images['environment/composed/roofs'];
+ const skyline=asset('environment/composed/roofs');
  if(ready(skyline)){
   c.globalAlpha=.37;
   c.drawImage(skyline,-31,459,662,404);
   c.globalAlpha=1;
  }
- const hero=images['hero/idle/00'];
+ const hero=asset('hero/idle/00');
  if(ready(hero))c.drawImage(hero,318,350,225,251);
  c.strokeStyle='#6a79bd'; c.lineWidth=2; c.strokeRect(25,25,550,750);
  if(ready(brandLogo)){
@@ -316,7 +333,7 @@ function scoreCard() {
  c.fillStyle='#d6ebff'; c.font='600 17px system-ui';
  c.fillText('BEAT MY RUN',55,722);
  c.font='500 15px system-ui';
- c.fillText('djrozzo-glitch.github.io/strain-fellows/',55,749,490);
+ c.fillText(gameUrl.host+gameUrl.pathname,55,749,490);
  return card;
 }
 
@@ -329,7 +346,7 @@ function saveScoreCard() {
 }
 
 async function shareScore() {
- const url='https://djrozzo-glitch.github.io/strain-fellows/';
+ const url=gameUrl.href;
  const title='Higher & Higher · '+loungeBrand;
  const text='I reached '+peak+' m with '+points+' pts at '+loungeBrand+'. Beat my run!';
  try{
@@ -599,8 +616,9 @@ function zoneAt(altitude){
 }
 function hash(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
 function scenery(name,x,y,w,alpha=1){
- const image=images['environment/'+name];
- if(!ready(image)||alpha<.004)return;
+ if(alpha<.004||y>H)return;
+ const image=asset('environment/'+name);
+ if(!ready(image))return;
  ctx.globalAlpha=alpha;
  ctx.drawImage(image,x,y,w,w*image.naturalHeight/image.naturalWidth);
  ctx.globalAlpha=1;
@@ -614,8 +632,9 @@ function wash(top,bottom,y=0,height=H){
  ctx.fillRect(0,y,W,height);
 }
 function skyline(name,width,base,alpha){
- const image=images['environment/composed/'+name];
- if(!ready(image)||alpha<.004)return;
+ if(alpha<.004)return;
+ const image=asset('environment/composed/'+name);
+ if(!ready(image))return;
  const height=width*image.naturalHeight/image.naturalWidth;
  scenery('composed/'+name,(W-width)/2,base-height,width,alpha);
  // Extend the dark ground plane if the architecture is fully inside the viewport.
@@ -918,7 +937,7 @@ function drawPickup(item,y) {
   const bob=motion*2.3;
   glow(x,y+bob,52,55,color,.33);
   const name=type==='green-cloud'?'green-cloud-bud':type;
-  paint(images['collectibles/lounge/'+name],x-21,y-21+bob,42,42);
+  paint(asset('collectibles/lounge/'+name),x-21,y-21+bob,42,42);
  }else drawImg(type,x-13,y-13,26,26);
 }
 
@@ -1047,6 +1066,7 @@ function drawWrapGuide(y) {
 function draw() {
  ctx.setTransform(scale,0,0,scale,0,0);
  bg();
+ if(state==='menu')return;
  glitchScenery();
  const sy=y=>H-100-(y-camera);
  // Effects sit beneath the platforms and runner so landings stay legible.
