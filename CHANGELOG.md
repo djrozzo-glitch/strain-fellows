@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.8
+
+- Reworked star glows and pickup feedback, softened smoke and glitch effects, and clarified marked landings.
+- Kept high-motion details optional and reused cached lighting textures during play.
+
 ## 0.2.7
 
 - Branded the start screen, lounge sign, share card and browser tab with the supplied Strain Fellows logo.
