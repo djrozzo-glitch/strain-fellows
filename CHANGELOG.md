@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.13
+
+- Kept an uninterrupted route of solid pads. Moving and breakable platforms now offer optional star detours.
+- Increased the pace smoothly with altitude while preserving jump range and real-time power-up durations.
+
 ## 0.2.12
 
 - Load the lounge and menu art first. Load animation frames and upper-zone scenery as they come into use.

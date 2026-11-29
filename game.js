@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('field'), ctx=canvas.getContext('2d');
-const W=400; let H=720, scale=1, state='menu', best=0, last=0, camera=0, peak=0, points=0, platforms=[], items=[], particles=[], player, nextY, lastX, time=0, pointer=null, keys=new Set();
+const W=400, jumpSpeed=650, gravity=1500, maxStep=1/120, maxRouteRise=108;
+let H=720, scale=1, state='menu', best=0, last=0, camera=0, peak=0, points=0, platforms=[], items=[], particles=[], player, nextY, lastX, time=0, motionTime=0, pointer=null, keys=new Set();
 try{best=Number(localStorage.getItem('higher-best'))||0}catch{} $('best').textContent=best+' m';
 const images={}, groups={}, assetPaths={};
 const gameUrl=new URL('./',document.currentScript?.src||document.baseURI);
@@ -112,13 +113,13 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let routeStep, nextLoungeDrop, loungeDrop, perks;
 
 function reset() {
- camera=0; peak=0; points=0; time=0; pointer=null; keys.clear();
+ camera=0; peak=0; points=0; time=0; motionTime=0; pointer=null; keys.clear();
  runFeedback.reset();
  platforms=[{x:200,y:0,w:140,type:'normal',base:200}];
  items=[]; particles=[]; drones=[];
  nextPatrolY=firstPatrols[0]; patrolCount=0; wrapEntryY=null; wrapStep=0;
- nextPowerY=1440; powerDrop=0;
- player={x:200,y:0,vx:0,vy:650,boost:0,hitUntil:0};
+ nextPowerY=1440; powerDrop=0; rejoinX=null;
+ player={x:200,y:0,vx:0,vy:jumpSpeed,boost:0,hitUntil:0};
  nextY=0; lastX=200; routeStep=0; nextLoungeDrop=3; loungeDrop=0;
  perks={glitchUntil:0, smokeUntil:0, nextPuff:0, espresso:0, espressoTarget:null, smokeTarget:null, magnetUntil:0, shield:false, shieldFlashUntil:0};
  generate();
@@ -134,7 +135,7 @@ const wrapRoute = {
  sideX:[null,43,95,null]
 };
 const firstPatrols=[1650,2180,2730];
-let drones, nextPatrolY, patrolCount, wrapEntryY, wrapStep, nextPowerY, powerDrop;
+let drones, nextPatrolY, patrolCount, wrapEntryY, wrapStep, nextPowerY, powerDrop, rejoinX;
 const magnetDuration=6;
 const magnetRadius=118;
 
@@ -146,10 +147,14 @@ function routeDifficulty(y) {
 function generate() {
  while(nextY<camera+H+240){
   const difficulty=routeDifficulty(nextY);
-  nextY+=74+Math.random()*22+difficulty*26;
-  const recovery=routeStep%7<2;
-  let x=Math.max(47,Math.min(W-47,lastX+(Math.random()-.5)*(146+difficulty*40)));
-  let w=(recovery?124:113)-difficulty*(recovery?22:30);
+  const joining=rejoinX!==null;
+  // Leave margin below the normal jump apex, including at the largest physics step.
+  const rise=74+Math.random()*20+difficulty*23;
+  nextY+=Math.min(joining?90:maxRouteRise,rise);
+  const recovery=joining||routeStep%7<2;
+  let x=joining?rejoinX:Math.max(47,Math.min(W-47,lastX+(Math.random()-.5)*(136+difficulty*24)));
+  rejoinX=null;
+  let w=joining?114:(recovery?124:113)-difficulty*(recovery?22:30);
   const roll=Math.random();
   let type='normal';
   if(!recovery&&nextY>415){
@@ -158,7 +163,6 @@ function generate() {
    else if(roll<.09+.10*smooth(900,2800,nextY))type='breakable';
    else if(roll<special)type='moving';
   }
-  if(type==='breakable'&&platforms.at(-1)?.type==='breakable')type='normal';
   if(loungeDrop<3&&routeStep+1===nextLoungeDrop)type='normal';
 
   let sideX=null;
@@ -179,14 +183,25 @@ function generate() {
   const patrol=nextY>=nextPatrolY;
   if(patrol){
    type='normal';
-   w=Math.max(w,110);
+   x=lastX;
+   w=Math.max(w,112);
+   rejoinX=x;
    addPatrol(x,nextY);
   }
 
-  const platform={x,y:nextY,w,type,base:x,phase:Math.random()*6};
-  platforms.push(platform);
+  // Moving and breakable platforms are optional. A solid pad remains on the
+  // main route even after a side platform breaks or moves away.
+  const special=type==='moving'||type==='breakable';
+  platforms.push({x,y:nextY,w,type:special?'normal':type,base:x});
+  if(special&&wrapStep===wrapRoute.mainX.length&&nextY+maxRouteRise<nextPatrolY){
+   const branchX=x+(x<W/2?1:-1)*110;
+   platforms.push({x:branchX,y:nextY,w:62,type,base:branchX,phase:Math.random()*6,amplitude:22,side:true});
+   items.push({x:branchX,y:nextY+42,type:'star'});
+   rejoinX=(x+branchX)/2;
+  }
+  if(special)type='normal';
   if(sideX!==null){
-   platforms.push({x:sideX,y:nextY,w:76,type:'normal'});
+   platforms.push({x:sideX,y:nextY,w:76,type:'normal',side:true});
    items.push({x:sideX,y:nextY+41,type:wrapStep===3?'magnet':'star'});
    if(wrapStep===2)items.push({x:8,y:nextY+22,type:'star'});
   }
@@ -215,7 +230,8 @@ function addPatrol(platformX,y) {
  const distance=index===0?104:index===1?88:76;
  const side=platformX<W/2?1:-1;
  const center=Math.max(72,Math.min(W-72,platformX+side*distance));
- const amplitude=Math.min(69,34+index*9,center-26,W-26-center);
+ // Keep the entire patrol sweep outside the stable route's takeoff lane.
+ const amplitude=Math.min(54,34+index*9,Math.abs(center-platformX)-48,center-26,W-26-center);
  const altitude=y+58;
  drones.push({x:center,y:altitude,center,amplitude,speed:Math.min(1.55,1.02+index*.11),
   phase:index*Math.PI*.72,travel:0,heading:1});
@@ -226,7 +242,7 @@ function addPatrol(platformX,y) {
 function updatePatrols() {
  const p=player;
  for(const drone of drones){
-  const phase=time*drone.speed+drone.phase;
+  const phase=motionTime*drone.speed+drone.phase;
   drone.travel=Math.sin(phase);
   drone.x=drone.center+drone.amplitude*drone.travel;
   drone.heading=Math.cos(phase)<0?-1:1;
@@ -484,7 +500,7 @@ function collect(item) {
 function land(q) {
  const p=player;
  p.y=q.y;
- p.vy=q.type==='boost'?940:650;
+ p.vy=q.type==='boost'?940:jumpSpeed;
  let cue=q.type==='normal'?'jump':q.type;
  if(q.type==='boost')p.boost=.65;
  if(q.type==='breakable'){
@@ -527,8 +543,9 @@ function updateLift() {
  }else perks.smokeTarget=null;
 }
 
-function update(dt) {
- time+=dt;
+function update(dt,elapsed=dt) {
+ time+=elapsed;
+ motionTime+=dt;
  const p=player;
  const direction=(keys.has('arrowright')||keys.has('d')?1:0)-(keys.has('arrowleft')||keys.has('a')?1:0);
  let target=direction*285;
@@ -544,12 +561,12 @@ function update(dt) {
  }
  if(pointer)pointer.target=((pointer.target%W)+W)%W;
  const previousY=p.y;
- p.vy-=1500*dt;
+ p.vy-=gravity*dt;
  p.y+=p.vy*dt;
  p.boost=Math.max(0,p.boost-dt);
 
  for(const q of platforms){
-  if(q.type==='moving')q.x=Math.max(q.w/2,Math.min(W-q.w/2,q.base+Math.sin(time*1.65+q.phase)*37));
+  if(q.type==='moving')q.x=Math.max(q.w/2,Math.min(W-q.w/2,q.base+Math.sin(motionTime*1.65+q.phase)*q.amplitude));
   if(!q.dead&&p.vy<0&&previousY>=q.y&&p.y<=q.y&&distanceX(p.x,q.x)<q.w/2+12){
    land(q);
    break;
@@ -1104,4 +1121,20 @@ function draw() {
   ctx.restore();
  }
 }
-function frame(t){let dt=Math.min(.04,Math.max(0,(t-last)/1000));last=t;if(state==='play'){for(let n=0;n<3;n++)if(state==='play')update(dt/3)}draw();requestAnimationFrame(frame)}reset();overlay('menu');requestAnimationFrame(frame);
+function paceAt(height) {
+ return 1+.16*smooth(12,420,height)+.13*smooth(400,1200,height);
+}
+function frame(t) {
+ const elapsed=Math.min(.04,Math.max(0,(t-last)/1000));
+ last=t;
+ if(state==='play'&&elapsed>0){
+  const simulated=elapsed*paceAt(peak);
+  const steps=Math.ceil(simulated/maxStep);
+  for(let n=0;n<steps&&state==='play';n++)update(simulated/steps,elapsed/steps);
+ }
+ draw();
+ requestAnimationFrame(frame);
+}
+reset();
+overlay('menu');
+requestAnimationFrame(frame);
