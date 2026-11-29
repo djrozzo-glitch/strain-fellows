@@ -101,8 +101,9 @@ let routeStep, nextLoungeDrop, loungeDrop, perks;
 function reset() {
  camera=0; peak=0; points=0; time=0; pointer=null; keys.clear();
  platforms=[{x:200,y:0,w:140,type:'normal',base:200}];
- items=[]; particles=[];
- player={x:200,y:0,vx:0,vy:650,boost:0};
+ items=[]; particles=[]; drones=[];
+ nextPatrolY=firstPatrols[0]; patrolCount=0; wrapEntryY=null; wrapStep=0;
+ player={x:200,y:0,vx:0,vy:650,boost:0,hitUntil:0};
  nextY=0; lastX=200; routeStep=0; nextLoungeDrop=3; loungeDrop=0;
  perks={glitchUntil:0, smokeUntil:0, nextPuff:0, espresso:0, espressoTarget:null, smokeTarget:null};
  generate();
@@ -112,28 +113,109 @@ function reset() {
  refreshPerks();
 }
 
+const wrapRoute = {
+ entryHeight:540,
+ mainX:[330,288,235,174],
+ sideX:[null,43,95,null]
+};
+const firstPatrols=[1650,2180,2730];
+let drones, nextPatrolY, patrolCount, wrapEntryY, wrapStep;
+
+function routeDifficulty(y) {
+ // Keep the opening forgiving, then bring in moving and fragile platforms separately.
+ return .48*smooth(340,2300,y)+.52*smooth(2350,10800,y);
+}
+
 function generate() {
  while(nextY<camera+H+240){
-  const difficulty=Math.min(1,nextY/11000);
-  nextY+=70+Math.random()*35+difficulty*28;
-  const x=Math.max(45,Math.min(W-45,lastX+(Math.random()-.5)*(175+difficulty*40)));
-  const w=112-difficulty*35;
-  const r=Math.random();
-  let type=nextY<450?'normal':r<.12?'boost':r<.22?'breakable':r<.42?'moving':'normal';
+  const difficulty=routeDifficulty(nextY);
+  nextY+=74+Math.random()*22+difficulty*26;
+  const recovery=routeStep%7<2;
+  let x=Math.max(47,Math.min(W-47,lastX+(Math.random()-.5)*(146+difficulty*40)));
+  let w=(recovery?124:113)-difficulty*(recovery?22:30);
+  const roll=Math.random();
+  let type='normal';
+  if(!recovery&&nextY>415){
+   const special=.19+.26*difficulty;
+   if(roll<.09)type='boost';
+   else if(roll<.09+.10*smooth(900,2800,nextY))type='breakable';
+   else if(roll<special)type='moving';
+  }
   if(type==='breakable'&&platforms.at(-1)?.type==='breakable')type='normal';
   if(loungeDrop<3&&routeStep+1===nextLoungeDrop)type='normal';
+
+  let sideX=null;
+  if(wrapStep<wrapRoute.mainX.length&&nextY>=wrapRoute.entryHeight){
+   if(wrapStep===0)wrapEntryY=nextY;
+   x=wrapRoute.mainX[wrapStep];
+   sideX=wrapRoute.sideX[wrapStep];
+   wrapStep++;
+   w=116;
+   type='normal';
+  }else if(wrapStep===0&&nextY>=215){
+   x=lastX+Math.min(58,Math.max(-58,330-lastX));
+   w=Math.max(w,116);
+   type='normal';
+  }
+
+  const patrol=nextY>=nextPatrolY;
+  if(patrol){
+   type='normal';
+   w=Math.max(w,110);
+   addPatrol(x,nextY);
+  }
+
   const platform={x,y:nextY,w,type,base:x,phase:Math.random()*6};
   platforms.push(platform);
+  if(sideX!==null){
+   platforms.push({x:sideX,y:nextY,w:76,type:'normal'});
+   items.push({x:sideX,y:nextY+41,type:'star'});
+   if(wrapStep===2)items.push({x:8,y:nextY+22,type:'star'});
+  }
   lastX=x;
   routeStep++;
-  if(routeStep>=nextLoungeDrop&&type==='normal'){
+  if(routeStep>=nextLoungeDrop&&type==='normal'&&nextY!==wrapEntryY){
    items.push({x,y:nextY+42,type:loungePickups[loungeDrop%loungePickups.length]});
    loungeDrop++;
    nextLoungeDrop=routeStep+(loungeDrop<3?3:7+Math.floor(Math.random()*3));
-  }else if(Math.random()<.30){
+  }else if(!patrol&&nextY!==wrapEntryY&&Math.random()<.30){
    const r=Math.random();
    items.push({x,y:nextY+45,type:r<.57?'coin':r<.77?'star':r<.93?'spring':'rocket'});
   }
+ }
+}
+
+function addPatrol(platformX,y) {
+ const index=patrolCount++;
+ const distance=index===0?104:index===1?88:76;
+ const side=platformX<W/2?1:-1;
+ const center=Math.max(72,Math.min(W-72,platformX+side*distance));
+ const amplitude=Math.min(69,34+index*9,center-26,W-26-center);
+ const altitude=y+58;
+ drones.push({x:center,y:altitude,center,amplitude,speed:Math.min(1.55,1.02+index*.11),
+  phase:index*Math.PI*.72,travel:0,heading:1});
+ if(index===2)items.push({x:center,y:altitude+44,type:'star'});
+ nextPatrolY=firstPatrols[patrolCount]??(y+380+Math.random()*175);
+}
+
+function updatePatrols() {
+ const p=player;
+ for(const drone of drones){
+  const phase=time*drone.speed+drone.phase;
+  drone.travel=Math.sin(phase);
+  drone.x=drone.center+drone.amplitude*drone.travel;
+  drone.heading=Math.cos(phase)<0?-1:1;
+  if(time<p.hitUntil||Math.abs(p.y+33-drone.y)>=21||distanceX(p.x,drone.x)>=30)continue;
+  p.hitUntil=time+1.10;
+  p.vy=Math.min(p.vy,-125);
+  p.boost=0;
+  perks.espresso=0;
+  perks.espressoTarget=null;
+  perks.smokeUntil=0;
+  perks.smokeTarget=null;
+  burst(p.x,p.y+29,'#ffad91',10,true);
+  ripple(p.x,p.y+29,'#ffd2a7',31);
+  gameAudio.play('hit');
  }
 }
 
@@ -274,6 +356,10 @@ function refreshPerks() {
  if(time<perks.glitchUntil)labels.push('GLITCH · BONUS STARS');
  if(time<perks.smokeUntil)labels.push('GREEN CLOUD · LIFT');
  if(perks.espresso)labels.push('ESPRESSO · '+perks.espresso+' LEFT');
+ if(time<player.hitUntil-.42)labels.push('PATROL HIT');
+ if(wrapEntryY!==null&&player.y>wrapEntryY-70&&player.y<wrapEntryY+113){
+  labels.push('CROSS THE EDGE FOR STARS');
+ }
  const text=labels.join('  /  ');
  const status=$('power');
  if(status.textContent!==text)status.textContent=text;
@@ -391,6 +477,7 @@ function update(dt) {
    break;
   }
  }
+ updatePatrols();
  // Snapshot the length so a cookie's new stars enter play on the next step.
  for(let index=0,count=items.length;index<count;index++){
   const item=items[index];
@@ -401,6 +488,7 @@ function update(dt) {
  camera=Math.max(camera,p.y-H*.43);
  generate();
  platforms=platforms.filter(q=>q.y>camera-180&&!q.dead);
+ drones=drones.filter(q=>q.y>camera-160);
  if(perks.espressoTarget&&!platforms.includes(perks.espressoTarget)){
   perks.espresso=0;
   perks.espressoTarget=null;
@@ -720,6 +808,93 @@ function drawParticle(p,y) {
  }
 }
 
+let droneChassis;
+
+function patrolChassis() {
+ if(droneChassis)return droneChassis;
+ droneChassis=document.createElement('canvas');
+ droneChassis.width=144;
+ droneChassis.height=80;
+ const c=droneChassis.getContext('2d');
+ c.scale(2,2);
+ const shell=c.createLinearGradient(0,8,0,32);
+ shell.addColorStop(0,'#aab3cc');
+ shell.addColorStop(.33,'#515d80');
+ shell.addColorStop(.64,'#212c4a');
+ shell.addColorStop(1,'#12182b');
+ const glass=c.createLinearGradient(0,13,0,26);
+ glass.addColorStop(0,'#27345a');
+ glass.addColorStop(1,'#080e26');
+
+ c.fillStyle='#13192e';
+ c.strokeStyle='#8798ba';
+ c.lineWidth=1;
+ for(const x of [9,59]){
+  c.beginPath();c.roundRect(x,15,11,12,3);c.fill();c.stroke();
+  c.fillStyle='#6d7594';c.fillRect(x+2,17,7,2);
+  c.fillStyle='#181b34';
+ }
+ c.beginPath();
+ c.moveTo(7,18);c.lineTo(20,14);c.lineTo(26,7);c.lineTo(46,7);
+ c.lineTo(52,14);c.lineTo(65,18);c.lineTo(58,23);c.lineTo(50,24);
+ c.lineTo(45,31);c.lineTo(27,31);c.lineTo(22,24);c.lineTo(14,23);c.closePath();
+ c.fillStyle=shell;c.fill();c.stroke();
+ c.strokeStyle='#adb6d0';
+ c.beginPath();c.moveTo(22,14);c.lineTo(28,9);c.lineTo(44,9);c.lineTo(50,14);c.stroke();
+ c.fillStyle=glass;
+ c.beginPath();c.roundRect(22,14,28,11,3);c.fill();
+ c.fillStyle='#211933';c.fillRect(30,28,12,3);
+ c.fillStyle='#968fb1';c.fillRect(34,29,4,1);
+ c.strokeStyle='#b7a0cc';
+ for(const x of [17,53]){
+  c.beginPath();c.moveTo(x-2,19);c.lineTo(x+2,19);c.stroke();
+ }
+ return droneChassis;
+}
+
+function drawPatrol(drone,y) {
+ const {x,heading,travel}=drone;
+ // Amber lights and a steady arrow make the direction readable at low motion.
+ const turning=Math.abs(travel)>.83;
+ const color=turning?'#ffe1a4':'#ff9578';
+ const arrow=turning?(travel>0?-1:1):heading;
+ glow(x,y+9,75,36,color,turning?.46:.28);
+ ctx.drawImage(patrolChassis(),x-36,y-20,72,40);
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ ctx.roundRect(x-8,y-3,16,6,2);
+ ctx.fill();
+ ctx.fillStyle='#431c33';
+ ctx.beginPath();
+ ctx.moveTo(x-3*arrow,y-2.3);
+ ctx.lineTo(x+3.8*arrow,y);
+ ctx.lineTo(x-3*arrow,y+2.3);
+ ctx.closePath();
+ ctx.fill();
+}
+
+function drawWrapGuide(y) {
+ const alpha=reduceMotion.matches?.63:.55+.13*Math.sin(time*2);
+ ctx.save();
+ ctx.globalAlpha=alpha;
+ ctx.strokeStyle='#acdefe';
+ ctx.lineWidth=1.7;
+ ctx.lineCap='round';
+ for(const edge of [0,W]){
+  const span=edge===0?1:-1;
+  glow(edge,y,55,92,'#68c7ff',.32);
+  for(let i=0;i<2;i++){
+   const x=edge+span*(10+10*i);
+   ctx.beginPath();
+   ctx.moveTo(x+span*4,y-5);
+   ctx.lineTo(x,y);
+   ctx.lineTo(x+span*4,y+5);
+   ctx.stroke();
+  }
+ }
+ ctx.restore();
+}
+
 function draw() {
  ctx.setTransform(scale,0,0,scale,0,0);
  bg();
@@ -738,11 +913,19 @@ function draw() {
   const y=sy(item.y);
   if(y>-45&&y<H+45)drawPickup(item,y);
  }
+ if(wrapEntryY!==null&&player.y>wrapEntryY-70&&player.y<wrapEntryY+113){
+  drawWrapGuide(sy(wrapEntryY+87));
+ }
+ for(const drone of drones){
+  const y=sy(drone.y);
+  if(y>=-30&&y<=H+30)drawPatrol(drone,y);
+ }
  const p=player,y=sy(p.y),name=p.boost>0?'boost':p.vy>0?'jump':'fall';
  for(const x of [p.x,p.x-W,p.x+W]){
   if(x<-40||x>W+40)continue;
   ctx.save();
   ctx.translate(x,y);
+  if(time<p.hitUntil)glow(0,-34,62,70,'#ff9c80',Math.min(.4,(p.hitUntil-time)*.4));
   if(p.vx<-15)ctx.scale(-1,1);
   drawImg('hero-'+name,-35,-83.5,70,87.5);
   ctx.restore();

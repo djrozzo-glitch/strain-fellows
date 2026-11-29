@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9
+
+- Added a Dutch Streets side route with bonus stars that teaches screen wrapping.
+- Smoothed the early difficulty curve and added wider recovery platforms.
+- Added rooftop patrol drones with directional lights. A hit interrupts lift and Espresso but leaves movement under the player’s control.
+
 ## 0.2.8
 
 - Reworked star glows and pickup feedback, softened smoke and glitch effects, and clarified marked landings.

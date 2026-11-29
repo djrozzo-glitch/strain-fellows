@@ -12,6 +12,9 @@
 
 ## Arcade polish
 
+- Playtest the Dutch Streets wrap route and rooftop patrols. Tune patrol timing and reward placement from live runs.
+- Evaluate Magnet, Bubble Shield and Cloud City updrafts after the first patrol playtest.
+
 - Refine landing, spring and rocket feedback using the existing illustrated effects.
 - Review accessibility, including keyboard focus, reduced-motion preferences, sound controls and score readability.
 - Verify personal-best persistence and score sharing across target browsers, including the clipboard fallback.
