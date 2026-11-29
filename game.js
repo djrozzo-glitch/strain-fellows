@@ -95,13 +95,12 @@ function ready(i){return i&&i.complete&&i.naturalWidth>0}
 function paint(i,x,y,w,h){if(ready(i))ctx.drawImage(i,x,y,w,h)}
 function resize(){const r=canvas.getBoundingClientRect(); H=W*r.height/r.width;const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);scale=canvas.width/W;ctx.setTransform(scale,0,0,scale,0,0)}
 new ResizeObserver(resize).observe(canvas);resize();
-const loungeBrand = 'Canal Lounge';
+const brandLogo = $('brand');
+const loungeBrand = brandLogo.alt;
 const loungePickups = ['cookie', 'green-cloud', 'espresso'];
 const pickupColors = {cookie:'#ef9aff', 'green-cloud':'#87f5ac', espresso:'#ffd49b'};
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let routeStep, nextLoungeDrop, loungeDrop, perks;
-$('brand').textContent = loungeBrand;
-document.title = 'Higher & Higher — ' + loungeBrand;
 
 function reset() {
  camera=0; peak=0; points=0; time=0; pointer=null; keys.clear();
@@ -193,8 +192,13 @@ function scoreCard() {
  const hero=images['hero/idle/00'];
  if(ready(hero))c.drawImage(hero,318,350,225,251);
  c.strokeStyle='#6a79bd'; c.lineWidth=2; c.strokeRect(25,25,550,750);
- c.fillStyle='#ace3ff'; c.font='700 22px system-ui';
- c.fillText(loungeBrand.toUpperCase(),55,77);
+ if(ready(brandLogo)){
+  c.drawImage(brandLogo,389,48,150,150*brandLogo.naturalHeight/brandLogo.naturalWidth);
+ }else{
+  c.fillStyle='#ace3ff'; c.font='700 19px system-ui'; c.textAlign='right';
+  c.fillText(loungeBrand,539,77);
+  c.textAlign='left';
+ }
  c.fillStyle='#fff'; c.font='italic 900 65px system-ui';
  c.fillText('HIGHER',51,174);
  c.fillStyle='#8ed6ff'; c.fillText('& HIGHER',51,243);
@@ -479,15 +483,16 @@ function lounge(alpha){
  scenery('lounge/sofa',234,floor-177,218,alpha*.83);
  scenery('lounge/window',37,floor-228,121,alpha*.74);
  scenery('lounge/counter',-33,floor-122,305,alpha*.87);
- ctx.save();
- ctx.globalAlpha=alpha*.75;
- ctx.font='700 11px system-ui';
- ctx.textAlign='center';
- ctx.fillStyle='#a3dafe';
- ctx.shadowColor='#4884fc';
- ctx.shadowBlur=10;
- ctx.fillText(loungeBrand.toUpperCase(),144,floor-135);
- ctx.restore();
+ if(ready(brandLogo)){
+  const width=88;
+  const height=width*brandLogo.naturalHeight/brandLogo.naturalWidth;
+  ctx.save();
+  ctx.globalAlpha=alpha*.86;
+  ctx.shadowColor='#4884fc';
+  ctx.shadowBlur=12*scale;
+  ctx.drawImage(brandLogo,144-width/2,floor-135-height,width,height);
+  ctx.restore();
+ }
  scenery('lounge/lamp',92,ceiling,52,alpha*.74);
  scenery('lounge/table',277,floor-62,99,alpha*.82);
 }

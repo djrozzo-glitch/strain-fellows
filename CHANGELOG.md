@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- Branded the start screen, lounge sign, share card and browser tab with the supplied Strain Fellows logo.
+
 ## 0.2.6
 
 - Added synthesized arcade sound cues for landings, pickups, combos, zone changes and results.

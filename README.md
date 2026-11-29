@@ -1,6 +1,6 @@
 # Higher & Higher
 
-A mobile-first endless vertical jumper. The Canal Lounge demo uses a fictional venue name.
+A mobile-first endless vertical jumper. The game uses the Strain Fellows identity.
 
 Run `python3 -m http.server 8000` from the repository root and open `http://localhost:8000`. GitHub Pages serves the same static entry point.
 
@@ -8,7 +8,7 @@ Run `python3 -m http.server 8000` from the repository root and open `http://loca
 - Glitch Cookie reveals temporary bonus stars. Green Cloud launches the runner through a smoke trail. Espresso Shot rewards three marked landings.
 - You can share a score link or save a PNG score card from the results screen.
 
-The demo venue name is set in `game.js`. It appears on the start screen, the in-game lounge sign and the score card.
+The supplied Strain Fellows logo appears on the start screen, the in-game lounge sign, the score card and the browser tab.
 
 ## Artwork
 
