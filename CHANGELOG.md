@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10
+
+- Added a six-second Magnet that pulls coins and stars across the screen seam.
+- Added a Bubble Shield that absorbs one drone hit while preserving lift and Espresso combos.
+
 ## 0.2.9
 
 - Added a Dutch Streets side route with bonus stars that teaches screen wrapping.

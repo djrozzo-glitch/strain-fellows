@@ -94,7 +94,7 @@ new ResizeObserver(resize).observe(canvas);resize();
 const brandLogo = $('brand');
 const loungeBrand = brandLogo.alt;
 const loungePickups = ['cookie', 'green-cloud', 'espresso'];
-const pickupColors = {cookie:'#ef9aff', 'green-cloud':'#87f5ac', espresso:'#ffd49b'};
+const pickupColors = {cookie:'#ef9aff', 'green-cloud':'#87f5ac', espresso:'#ffd49b', magnet:'#e89cff', shield:'#7ce8ff'};
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let routeStep, nextLoungeDrop, loungeDrop, perks;
 
@@ -103,9 +103,10 @@ function reset() {
  platforms=[{x:200,y:0,w:140,type:'normal',base:200}];
  items=[]; particles=[]; drones=[];
  nextPatrolY=firstPatrols[0]; patrolCount=0; wrapEntryY=null; wrapStep=0;
+ nextPowerY=1440; powerDrop=0;
  player={x:200,y:0,vx:0,vy:650,boost:0,hitUntil:0};
  nextY=0; lastX=200; routeStep=0; nextLoungeDrop=3; loungeDrop=0;
- perks={glitchUntil:0, smokeUntil:0, nextPuff:0, espresso:0, espressoTarget:null, smokeTarget:null};
+ perks={glitchUntil:0, smokeUntil:0, nextPuff:0, espresso:0, espressoTarget:null, smokeTarget:null, magnetUntil:0, shield:false, shieldFlashUntil:0};
  generate();
  $('height').textContent='0 m';
  $('points').textContent='0';
@@ -119,7 +120,9 @@ const wrapRoute = {
  sideX:[null,43,95,null]
 };
 const firstPatrols=[1650,2180,2730];
-let drones, nextPatrolY, patrolCount, wrapEntryY, wrapStep;
+let drones, nextPatrolY, patrolCount, wrapEntryY, wrapStep, nextPowerY, powerDrop;
+const magnetDuration=6;
+const magnetRadius=118;
 
 function routeDifficulty(y) {
  // Keep the opening forgiving, then bring in moving and fragile platforms separately.
@@ -158,6 +161,7 @@ function generate() {
    type='normal';
   }
 
+  if(powerDrop===0&&nextY>=nextPowerY)type='normal';
   const patrol=nextY>=nextPatrolY;
   if(patrol){
    type='normal';
@@ -169,12 +173,19 @@ function generate() {
   platforms.push(platform);
   if(sideX!==null){
    platforms.push({x:sideX,y:nextY,w:76,type:'normal'});
-   items.push({x:sideX,y:nextY+41,type:'star'});
+   items.push({x:sideX,y:nextY+41,type:wrapStep===3?'magnet':'star'});
    if(wrapStep===2)items.push({x:8,y:nextY+22,type:'star'});
   }
   lastX=x;
   routeStep++;
-  if(routeStep>=nextLoungeDrop&&type==='normal'&&nextY!==wrapEntryY){
+  if(!patrol&&type==='normal'&&nextY>=nextPowerY){
+   // The first shield sits on a stable platform before the rooftop patrol.
+   const power=powerDrop%2===0?'shield':'magnet';
+   const offset=powerDrop===0?0:(x>W/2?-1:1)*24;
+   items.push({x:x+offset,y:nextY+42,type:power});
+   powerDrop++;
+   nextPowerY=nextY+940+Math.random()*320;
+  }else if(routeStep>=nextLoungeDrop&&type==='normal'&&nextY!==wrapEntryY){
    items.push({x,y:nextY+42,type:loungePickups[loungeDrop%loungePickups.length]});
    loungeDrop++;
    nextLoungeDrop=routeStep+(loungeDrop<3?3:7+Math.floor(Math.random()*3));
@@ -206,6 +217,16 @@ function updatePatrols() {
   drone.x=drone.center+drone.amplitude*drone.travel;
   drone.heading=Math.cos(phase)<0?-1:1;
   if(time<p.hitUntil||Math.abs(p.y+33-drone.y)>=21||distanceX(p.x,drone.x)>=30)continue;
+  if(perks.shield){
+   perks.shield=false;
+   perks.shieldFlashUntil=time+.48;
+   p.hitUntil=time+.7;
+   burst(p.x,p.y+33,pickupColors.shield,12,true);
+   ripple(p.x,p.y+33,pickupColors.shield,43);
+   gameAudio.play('shield-block');
+   continue;
+  }
+  perks.shieldFlashUntil=0;
   p.hitUntil=time+1.10;
   p.vy=Math.min(p.vy,-125);
   p.boost=0;
@@ -356,7 +377,10 @@ function refreshPerks() {
  if(time<perks.glitchUntil)labels.push('GLITCH · BONUS STARS');
  if(time<perks.smokeUntil)labels.push('GREEN CLOUD · LIFT');
  if(perks.espresso)labels.push('ESPRESSO · '+perks.espresso+' LEFT');
- if(time<player.hitUntil-.42)labels.push('PATROL HIT');
+ if(time<perks.magnetUntil)labels.push('MAGNET · '+Math.ceil(perks.magnetUntil-time)+' s');
+ if(perks.shield)labels.push('SHIELD READY');
+ if(time<perks.shieldFlashUntil)labels.push('HIT BLOCKED');
+ else if(time<player.hitUntil-.42)labels.push('PATROL HIT');
  if(wrapEntryY!==null&&player.y>wrapEntryY-70&&player.y<wrapEntryY+113){
   labels.push('CROSS THE EDGE FOR STARS');
  }
@@ -366,14 +390,31 @@ function refreshPerks() {
  status.hidden=!text;
 }
 
+function wrappedDelta(target,current) {
+ const offset=target-current;
+ return ((offset+W/2)%W+W)%W-W/2;
+}
+
 function distanceX(a,b) {
- const difference=Math.abs(a-b);
- return Math.min(difference,W-difference);
+ return Math.abs(wrappedDelta(a,b));
 }
 
 function selectEspressoTarget(fromY) {
  // The marked pad is the next intact one above the pickup or last bounce.
  perks.espressoTarget=platforms.find(q=>!q.dead&&q.y>fromY+24) || null;
+}
+
+function attract(item,dt) {
+ item.pulled=false;
+ if(time>=perks.magnetUntil||(item.type!=='coin'&&item.type!=='star'))return;
+ const dx=wrappedDelta(player.x,item.x);
+ const dy=player.y+25-item.y;
+ const distance=Math.hypot(dx,dy);
+ if(distance>=magnetRadius||distance===0)return;
+ const step=Math.min(distance,(125+185*(1-distance/magnetRadius))*dt);
+ item.x=(item.x+dx/distance*step+W)%W;
+ item.y+=dy/distance*step;
+ item.pulled=true;
 }
 
 function collect(item) {
@@ -399,6 +440,8 @@ function collect(item) {
   perks.nextPuff=time;
   perks.smokeTarget=null;
  }
+ if(type==='magnet')perks.magnetUntil=time+magnetDuration;
+ if(type==='shield')perks.shield=true;
  if(type==='espresso'){
   perks.espresso=3;
   selectEspressoTarget(y);
@@ -459,7 +502,7 @@ function update(dt) {
  const direction=(keys.has('arrowright')||keys.has('d')?1:0)-(keys.has('arrowleft')||keys.has('a')?1:0);
  let target=direction*285;
  if(pointer){
-  const diff=((((pointer.target-p.x+W/2)%W)+W)%W)-W/2;
+  const diff=wrappedDelta(pointer.target,p.x);
   target=Math.max(-340,Math.min(340,diff*14));
  }
  p.vx+=(target-p.vx)*Math.min(1,dt*15);
@@ -477,12 +520,14 @@ function update(dt) {
    break;
   }
  }
- updatePatrols();
  // Snapshot the length so a cookie's new stars enter play on the next step.
  for(let index=0,count=items.length;index<count;index++){
   const item=items[index];
-  if(!item.dead&&(!item.glitch||time<perks.glitchUntil)&&Math.abs(p.y+25-item.y)<32&&distanceX(p.x,item.x)<26)collect(item);
+  if(item.dead||(item.glitch&&time>=perks.glitchUntil))continue;
+  attract(item,dt);
+  if(Math.abs(p.y+25-item.y)<32&&distanceX(p.x,item.x)<26)collect(item);
  }
+ updatePatrols();
  updateLift();
  peak=Math.max(peak,Math.floor(p.y/10));
  camera=Math.max(camera,p.y-H*.43);
@@ -749,6 +794,85 @@ function drawPadMarker(q,y,color) {
  ctx.restore();
 }
 
+const powerIcons=new Map();
+
+function powerIcon(type) {
+ if(powerIcons.has(type))return powerIcons.get(type);
+ const image=document.createElement('canvas');
+ image.width=image.height=96;
+ const c=image.getContext('2d');
+ c.scale(2,2);
+ c.lineJoin='round';
+ if(type==='magnet'){
+  const metal=c.createLinearGradient(12,9,37,36);
+  metal.addColorStop(0,'#ffdfff');
+  metal.addColorStop(.36,'#b973e6');
+  metal.addColorStop(1,'#5e3592');
+  c.beginPath();
+  c.moveTo(12,14);c.lineTo(12,25);c.arc(24,25,12,Math.PI,0,true);c.lineTo(36,14);
+  c.strokeStyle='#321c52';c.lineWidth=12;c.stroke();
+  c.strokeStyle=metal;c.lineWidth=9;c.stroke();
+  for(const x of [8,32]){
+   c.fillStyle='#f8e5ff';
+   c.beginPath();c.roundRect(x,11,8,8,1.5);c.fill();
+   c.fillStyle='#a8afff';c.fillRect(x,17,8,2);
+  }
+  c.fillStyle='#e6c1ff';
+  c.beginPath();
+  c.moveTo(24,9);c.lineTo(21,17);c.lineTo(25,17);c.lineTo(23,25);c.lineTo(29,15);c.lineTo(25,15);
+  c.closePath();c.fill();
+ }else{
+  const glass=c.createLinearGradient(9,6,34,40);
+  glass.addColorStop(0,'#bdf7ff');
+  glass.addColorStop(.38,'#3cafd5');
+  glass.addColorStop(1,'#17416d');
+  c.beginPath();
+  c.moveTo(24,5);c.lineTo(38,12);c.lineTo(36,27);
+  c.quadraticCurveTo(34,35,24,42);c.quadraticCurveTo(14,35,12,27);
+  c.lineTo(10,12);c.closePath();
+  c.fillStyle=glass;c.fill();
+  c.strokeStyle='#123659';c.lineWidth=5;c.stroke();
+  c.strokeStyle='#b3f5ff';c.lineWidth=1.7;c.stroke();
+  c.strokeStyle='#d9faff';c.lineWidth=2.3;
+  c.beginPath();c.moveTo(18,23);c.lineTo(23,28);c.lineTo(31,18);c.stroke();
+ }
+ powerIcons.set(type,image);
+ return image;
+}
+
+function drawAttraction(item,y,targetY) {
+ if(reduceMotion.matches)return;
+ const targetX=item.x+wrappedDelta(player.x,item.x);
+ ctx.save();
+ ctx.globalAlpha=.34;
+ ctx.strokeStyle=pickupColors.magnet;
+ ctx.lineWidth=1.25;
+ for(const shift of [-W,0,W]){
+  if(Math.max(item.x,targetX)+shift<0||Math.min(item.x,targetX)+shift>W)continue;
+  ctx.beginPath();
+  ctx.moveTo(item.x+shift,y);
+  ctx.quadraticCurveTo((item.x+targetX)/2+shift,(y+targetY)/2-8,targetX+shift,targetY);
+  ctx.stroke();
+ }
+ ctx.restore();
+}
+
+function drawShield() {
+ const flash=Math.max(0,perks.shieldFlashUntil-time)/.48;
+ if(!perks.shield&&!flash)return;
+ const expansion=perks.shield?0:(1-flash)*12;
+ const alpha=perks.shield?.66:flash*.82;
+ ctx.save();
+ glow(0,-34,86+expansion,100+expansion,pickupColors.shield,alpha*.29);
+ ctx.strokeStyle='#a1efff';
+ ctx.globalAlpha=alpha;
+ ctx.lineWidth=1.4;
+ ctx.beginPath();
+ ctx.ellipse(0,-34,25+expansion,33+expansion,0,0,Math.PI*2);
+ ctx.stroke();
+ ctx.restore();
+}
+
 function drawPickup(item,y) {
  const {x,type}=item;
  const phase=time*3.2+item.y*.04;
@@ -765,6 +889,12 @@ function drawPickup(item,y) {
   return;
  }
  const color=pickupColors[type];
+ if(type==='magnet'||type==='shield'){
+  const bob=motion*2.3;
+  glow(x,y+bob,59,60,color,.46);
+  ctx.drawImage(powerIcon(type),x-22,y-22+bob,44,44);
+  return;
+ }
  if(color){
   const bob=motion*2.3;
   glow(x,y+bob,52,55,color,.33);
@@ -902,6 +1032,9 @@ function draw() {
  const sy=y=>H-100-(y-camera);
  // Effects sit beneath the platforms and runner so landings stay legible.
  for(const particle of particles)drawParticle(particle,sy(particle.y));
+ for(const item of items){
+  if(item.pulled)drawAttraction(item,sy(item.y),sy(player.y+25));
+ }
  for(const q of platforms){
   const y=sy(q.y);
   if(y<-40||y>H+40)continue;
@@ -925,7 +1058,8 @@ function draw() {
   if(x<-40||x>W+40)continue;
   ctx.save();
   ctx.translate(x,y);
-  if(time<p.hitUntil)glow(0,-34,62,70,'#ff9c80',Math.min(.4,(p.hitUntil-time)*.4));
+  drawShield();
+  if(time<p.hitUntil&&!perks.shieldFlashUntil)glow(0,-34,62,70,'#ff9c80',Math.min(.4,(p.hitUntil-time)*.4));
   if(p.vx<-15)ctx.scale(-1,1);
   drawImg('hero-'+name,-35,-83.5,70,87.5);
   ctx.restore();
